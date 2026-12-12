@@ -28,6 +28,10 @@ class Extension {
             if (key === 'extension-position' || key === 'extension-index') {
                 this._moveButton();
             }
+
+            if (key === 'extension-icon') {
+                this._updateIcon();
+            }
         });
     }
     
@@ -41,6 +45,7 @@ class Extension {
             this._container.remove_child(this._indicator);
             this._indicator.destroy();
             this._indicator = null;
+            this._icon = null;
             this._container = null;
         }
     }
@@ -51,13 +56,26 @@ class Extension {
 
         log(`Creating lock button at position ${pos}, index ${idx}`);
 
-        let icon = new St.Icon({
-            gicon: new Gio.ThemedIcon({name: 'system-lock-screen-symbolic'}),
+
+        this._icon = new St.Icon({
+            icon_name: this._settings.get_string('extension-icon'),
             style_class: 'system-status-icon',
         });
 
+        // let iconName = this._settings.get_string('extension-icon');
+        // 
+        // let icon = new St.Icon({
+        //     gicon: new Gio.ThemedIcon({name: iconName}),
+        //     style_class: 'system-status-icon',
+        // });
+
+        // let icon = new St.Icon({
+        //     gicon: new Gio.ThemedIcon({name: 'system-lock-screen-symbolic'}),
+        //     style_class: 'system-status-icon',
+        // });
+
         this._indicator = new St.Bin({
-            child: icon,
+            child: this._icon,
             reactive: true,
             can_focus: true,
             track_hover: true,
@@ -110,6 +128,15 @@ class Extension {
         this._container.insert_child_at_index(this._indicator, idx);
 
         log(`Moved lock button to position ${pos}, index ${idx}`);
+    }
+
+    _updateIcon() {
+        if (!this._icon) return;
+
+        let iconName = this._settings.get_string('extension-icon');
+
+        this._icon.set_icon_name(iconName);
+
     }
 }
 

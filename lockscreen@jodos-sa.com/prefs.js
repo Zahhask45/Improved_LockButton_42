@@ -1,4 +1,4 @@
-var prefs = (function (Adw, GLib, Gio, Gtk) {
+var prefs = (function (Adw, GLib, Gio, Gtk, Gdk) {
     'use strict';
 
     function dedent(templ) {
@@ -100,6 +100,111 @@ var prefs = (function (Adw, GLib, Gio, Gtk) {
         extensionIndexActionRow.set_activatable_widget(extensionIndexSpinButton);
         // Connect the spin button with the settings
         settings.bind("extension-index", extensionIndexSpinButton, "value", Gio.SettingsBindFlags.DEFAULT);
+
+
+
+
+        // Available System icons
+        const iconTheme = Gtk.IconTheme.get_for_display(
+            Gdk.Display.get_default()
+        );
+
+        // const iconList = iconTheme.get_icon_names();
+        const icons = Array.from(iconTheme.get_icon_names())
+        .filter(icon => icon.endsWith("-symbolic"))
+        .sort();
+
+        const extensionIconOptions = new Gtk.StringList();
+        
+        icons.forEach(icon => {
+            extensionIconOptions.append(icon);
+        });
+        
+        // FInd currently selected icon
+        const currentIcon = settings.get_string("extension-icon");
+        const iconIndex = icons.indexOf(currentIcon);
+
+        // Create dropdown
+        const iconDropDown = new Gtk.DropDown({
+            model: extensionIconOptions,
+            selected: iconIndex >= 0 ? iconIndex : 0,
+        });
+
+        // Factory for display icons
+        const factory = new Gtk.SignalListItemFactory();
+
+        factory.connect("setup", (factory, listItem) => {
+            const image = new Gtk.Image();
+            image.set_pixel_size(18);
+            listItem.set_child(image);
+        });
+
+        factory.connect("bind", (factory, listItem) => {
+            const item = listItem.get_item();
+            const iconName = item.get_string();
+
+            listItem.get_child().set_from_icon_name(iconName);
+        });
+
+        // Use the factory for the dropdown items
+        iconDropDown.set_factory(factory);
+
+
+
+        // Factory for the selected item
+        const selectedFactory = new Gtk.SignalListItemFactory();
+        
+        selectedFactory.connect("setup", (factory, listItem) => {
+            const image = new Gtk.Image();
+            image.set_pixel_size(18);
+            listItem.set_child(image);
+        });
+
+        selectedFactory.connect("bind", (factory, listItem) => {
+            const item = listItem.get_item();
+            const iconName = item.get_string();
+
+            listItem.get_child().set_from_icon_name(iconName);
+        });
+
+        iconDropDown.set_list_factory(selectedFactory);
+
+        // Save selected icon
+        iconDropDown.connect("notify::selected", (dropdown) => {
+            const index = dropdown.selected;
+
+            if (index >= 0 && index < icons.length) {
+                settings.set_string("extension-icon", icons[index]);
+            }
+        });
+
+        // Add to the settings
+        const iconRow = new Adw.ActionRow({
+            title: _("Extension Icon"),
+            subtitle: _("Choose the icon displayed in the panel"),
+        });
+
+        iconRow.add_suffix(iconDropDown);
+        iconRow.set_activatable_widget(iconDropDown);
+
+        appearanceGroup.add(iconRow);
+
+        // // Icon selection row
+        // const extensionIconComboRow = new Adw.ComboRow({
+        //     title: _("Extension Icon"),
+        //     subtitle: _("Icon for the extension in the panel"),
+        //     model: extensionIconOptions,
+        //     selected: iconIndex >= 0 ? iconIndex : 0,
+        // });
+
+        // extensionIconComboRow.connect("notify::selected", (row) =>{
+        //     settings.set_string(
+        //         "extension-icon",
+        //         icons[row.selected]
+        //     );
+        // });
+
+        // appearanceGroup.add(extensionIconComboRow);
     }
     // Initialize the preferences
     function init(meta) {
@@ -110,6 +215,6 @@ var prefs = (function (Adw, GLib, Gio, Gtk) {
 
     return prefs;
 
-})(imports.gi.Adw, imports.gi.GLib, imports.gi.Gio, imports.gi.Gtk);
+})(imports.gi.Adw, imports.gi.GLib, imports.gi.Gio, imports.gi.Gtk, imports.gi.Gdk);
 var init = prefs.init;
 var fillPreferencesWindow = prefs.fillPreferencesWindow;

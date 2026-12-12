@@ -17,5 +17,10 @@
       <summary>Extension index</summary>
       <description></description>
     </key>
+    <key type="s" name="extension-icon">
+      <default>'system-lock-screen-symbolic'</default>
+      <summary>Extension Icon</summary>
+      <description></description>
+    </key>
   </schema>
 </schemalist>
