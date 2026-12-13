@@ -104,6 +104,9 @@ var prefs = (function (Adw, GLib, Gio, Gtk, Gdk) {
 
 
 
+
+
+
         // Available System icons
         const iconTheme = Gtk.IconTheme.get_for_display(
             Gdk.Display.get_default()
@@ -114,69 +117,154 @@ var prefs = (function (Adw, GLib, Gio, Gtk, Gdk) {
         .filter(icon => icon.endsWith("-symbolic"))
         .sort();
 
-        const extensionIconOptions = new Gtk.StringList();
-        
-        icons.forEach(icon => {
-            extensionIconOptions.append(icon);
-        });
-        
         // FInd currently selected icon
         const currentIcon = settings.get_string("extension-icon");
-        const iconIndex = icons.indexOf(currentIcon);
 
-        // Create dropdown
-        const iconDropDown = new Gtk.DropDown({
-            model: extensionIconOptions,
-            selected: iconIndex >= 0 ? iconIndex : 0,
+        // Main icon button
+        const iconButton = new Gtk.MenuButton({
+            tooltip_text: _("Choose extension icon"),
+            width_request: 180,
+            height_request: 48,
+            direction: Gtk.ArrowType.DOWN,
         });
 
-        // Factory for display icons
-        const factory = new Gtk.SignalListItemFactory();
-
-        factory.connect("setup", (factory, listItem) => {
-            const image = new Gtk.Image();
-            image.set_pixel_size(18);
-            listItem.set_child(image);
+        const currentImage = new Gtk.Image({
+            icon_name: currentIcon,
+            pixel_size: 32,
         });
 
-        factory.connect("bind", (factory, listItem) => {
-            const item = listItem.get_item();
-            const iconName = item.get_string();
+        iconButton.set_child(currentImage);
 
-            listItem.get_child().set_from_icon_name(iconName);
+        // Popover
+        const popover = new Gtk.Popover({
+            autohide: true,
         });
 
-        // Use the factory for the dropdown items
-        iconDropDown.set_factory(factory);
+        popover.set_position(Gtk.PositionType.BOTTOM);
 
-
-
-        // Factory for the selected item
-        const selectedFactory = new Gtk.SignalListItemFactory();
+        // Search entry
+        const searchEntry = new Gtk.SearchEntry({
+            placeholder_text: _("Search icons..."),
+            hexpand: true,
+            margin_start: 12,
+            margin_end: 12,
+            margin_top: 12,
+            margin_bottom: 8,
+        });
         
-        selectedFactory.connect("setup", (factory, listItem) => {
-            const image = new Gtk.Image();
-            image.set_pixel_size(18);
-            listItem.set_child(image);
+        // Scrollable container
+        const scrolledWindow = new Gtk.ScrolledWindow({
+            hscrollbar_policy: Gtk.PolicyType.NEVER,
+            vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
+            width_request: 380,
+            height_request: 320,
         });
 
-        selectedFactory.connect("bind", (factory, listItem) => {
-            const item = listItem.get_item();
-            const iconName = item.get_string();
-
-            listItem.get_child().set_from_icon_name(iconName);
+        const grid = new Gtk.Grid({
+            row_spacing: 8,
+            column_spacing: 8,
+            // margin: 12,
+            column_homogeneous: true,
         });
 
-        iconDropDown.set_list_factory(selectedFactory);
+        let selectedButton = null;
 
-        // Save selected icon
-        iconDropDown.connect("notify::selected", (dropdown) => {
-            const index = dropdown.selected;
+        function populateIconGrid(searchText = "") {
+            // Remove existing icons
+            let child = grid.get_first_child();
 
-            if (index >= 0 && index < icons.length) {
-                settings.set_string("extension-icon", icons[index]);
+            while (child) {
+                const next = child.get_next_sibling();
+                grid.remove(child);
+                child = next;
             }
+
+            // Filter icons
+            const filteredIcons = icons.filter(icon =>
+                icon.toLowerCase().includes(searchText.toLowerCase())
+            );
+
+            // Populate grid
+            filteredIcons.forEach((iconName, index) => {
+                const button = new Gtk.ToggleButton({
+                    width_request: 40,
+                    height_request: 40,
+                    tooltip_text: iconName,
+                });
+
+                const image = new Gtk.Image({
+                    icon_name : iconName,
+                    pixel_size: 28,
+                });
+
+                button.set_child(image);
+
+                if (iconName === settings.get_string("extension-icon")) {
+                    button.set_active(true);
+                    button.add_css_class("suggested-action");
+                    selectedButton = button;
+                }
+
+                button.connect("clicked", () => {
+                    if (selectedButton && selectedButton !== button) {
+                        selectedButton.set_active(false);
+                        selectedButton.remove_css_class("suggested-action");
+                    }
+
+                    button.set_active(true);
+                    selectedButton = button;
+                    button.add_css_class("suggested-action");
+
+                    // Save setting
+                    settings.set_string("extension-icon", iconName);
+
+                    // Update preview
+                    currentImage.set_from_icon_name(iconName);
+
+                    // Close picker
+                    popover.popdown();
+                });
+
+                grid.attach(button, index % 8, Math.floor(index / 8), 1, 1);
+            });
+
+            // No results message
+            if (filteredIcons.length === 0) {
+                const emptyLabel = new Gtk.Label({
+                    label: _("No icons found"),
+                    margin_top: 20,
+                    margin_bottom: 20,
+                });
+
+                grid.attach(emptyLabel, 0, 0, 8, 1);
+            }
+
+            grid.show();
+            scrolledWindow.vadjustment.value = 0;
+        }
+
+        // Initial population
+        populateIconGrid();
+
+        // Search listener
+        searchEntry.connect("search-changed", (entry) => {
+            populateIconGrid(entry.get_text());
         });
+
+        scrolledWindow.set_child(grid);
+
+        // Picker layout
+        const pickerBox = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 4,
+        });
+
+        pickerBox.append(searchEntry);
+        pickerBox.append(scrolledWindow);
+        popover.set_child(pickerBox);
+
+        iconButton.set_popover(popover);
+
 
         // Add to the settings
         const iconRow = new Adw.ActionRow({
@@ -184,27 +272,11 @@ var prefs = (function (Adw, GLib, Gio, Gtk, Gdk) {
             subtitle: _("Choose the icon displayed in the panel"),
         });
 
-        iconRow.add_suffix(iconDropDown);
-        iconRow.set_activatable_widget(iconDropDown);
+        iconRow.add_suffix(iconButton);
+        iconRow.set_activatable_widget(iconButton);
 
         appearanceGroup.add(iconRow);
 
-        // // Icon selection row
-        // const extensionIconComboRow = new Adw.ComboRow({
-        //     title: _("Extension Icon"),
-        //     subtitle: _("Icon for the extension in the panel"),
-        //     model: extensionIconOptions,
-        //     selected: iconIndex >= 0 ? iconIndex : 0,
-        // });
-
-        // extensionIconComboRow.connect("notify::selected", (row) =>{
-        //     settings.set_string(
-        //         "extension-icon",
-        //         icons[row.selected]
-        //     );
-        // });
-
-        // appearanceGroup.add(extensionIconComboRow);
     }
     // Initialize the preferences
     function init(meta) {
